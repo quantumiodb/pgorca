@@ -29,12 +29,8 @@ extern bool optimizer_metadata_caching;
 extern int  optimizer_mdcache_size;
 extern int  optimizer_segments;
 extern int  optimizer_cte_inlining_bound;
-extern int  pg_orca_cost_model;	/* 0 = gpdb, 1 = pg */
 
 /* --- double GUCs --- */
-extern double optimizer_sort_factor;
-extern double optimizer_spilling_mem_threshold;
-extern double optimizer_index_join_allowed_risk_threshold;
 extern double optimizer_damping_factor_filter;
 extern double optimizer_damping_factor_join;
 extern double optimizer_damping_factor_groupby;

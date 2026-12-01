@@ -12,7 +12,7 @@
 
 #include "naucrates/dxl/parser/CParseHandlerCostParams.h"
 
-#include "gpdbcost/CCostModelParamsGPDB.h"
+#include "gpdbcost/CCostModelParamsPG.h"
 #include "naucrates/dxl/parser/CParseHandlerCostParam.h"
 #include "naucrates/dxl/parser/CParseHandlerFactory.h"
 #include "naucrates/dxl/parser/CParseHandlerManager.h"
@@ -70,8 +70,9 @@ CParseHandlerCostParams::StartElement(const XMLCh *const element_uri,
 		XMLString::compareString(CDXLTokens::XmlstrToken(EdxltokenCostParams),
 								 element_local_name))
 	{
-		// as of now, we only parse params of GPDB cost model
-		m_cost_model_params = GPOS_NEW(m_mp) CCostModelParamsGPDB(m_mp);
+		// params whose name the PG cost model does not know (e.g. those of
+		// the removed GPDB cost model) are ignored by SetParam()
+		m_cost_model_params = GPOS_NEW(m_mp) gpdbcost::CCostModelParamsPG(m_mp);
 	}
 	else if (0 == XMLString::compareString(
 					  CDXLTokens::XmlstrToken(EdxltokenCostParam),

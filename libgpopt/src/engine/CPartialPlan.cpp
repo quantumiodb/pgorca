@@ -247,11 +247,11 @@ CPartialPlan::CostCompute(CMemoryPool *mp)
 
 	// The partial plan cost is used as-is.  ORCA used to subtract 1.0 here to
 	// undo an artificial constant that the legacy cost model's CostSum() added
-	// to the sum of the children's costs.  Neither CCostModelGPDB nor
-	// CCostModelPG adds that constant, so the subtraction only made the bound
-	// 1.0 looser than the costs it is compared against — and under
-	// CCostModelPG, whose NL join costing re-prices the inner index probe from
-	// its child cost, pushed the inner's bound below its own IO component.
+	// to the sum of the children's costs.  CCostModelPG does not add that
+	// constant, so the subtraction only made the bound 1.0 looser than the
+	// costs it is compared against — and, since CCostModelPG's NL join
+	// costing re-prices the inner index probe from its child cost, pushed
+	// the inner's bound below its own IO component.
 
 	return cost;
 }

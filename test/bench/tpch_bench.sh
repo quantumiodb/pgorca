@@ -47,7 +47,6 @@ run_one() {
     $PSQL <<SQL 2>&1
 set max_parallel_workers_per_gather = 0;
 set statement_timeout = '300s';
-${PG_ORCA_COST_MODEL:+set pg_orca.cost_model = $PG_ORCA_COST_MODEL;}
 $set_orca
 EXPLAIN (ANALYZE, TIMING OFF, BUFFERS OFF, SUMMARY ON, COSTS OFF)
 $sql

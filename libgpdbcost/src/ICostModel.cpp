@@ -12,7 +12,7 @@
 #include "gpos/base.h"
 #include "gpos/string/CWStringConst.h"
 
-#include "gpdbcost/CCostModelGPDB.h"
+#include "gpdbcost/CCostModelPG.h"
 
 using namespace gpopt;
 using namespace gpdbcost;
@@ -31,7 +31,7 @@ using namespace gpdbcost;
 ICostModel *
 ICostModel::PcmDefault(CMemoryPool *mp)
 {
-	return GPOS_NEW(mp) CCostModelGPDB(mp, GPOPT_DEFAULT_SEGMENT_COUNT);
+	return GPOS_NEW(mp) CCostModelPG(mp, GPOPT_DEFAULT_SEGMENT_COUNT);
 }
 
 

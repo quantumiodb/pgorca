@@ -139,9 +139,6 @@ private:
 	// helper for converting wide character string to regular string
 	static CHAR *CreateMultiByteCharStringFromWCString(const WCHAR *wcstr);
 
-	// set cost model parameters
-	static void SetCostModelParams(ICostModel *cost_model);
-
 	// generate an instance of optimizer cost model
 	static ICostModel *GetCostModel(CMemoryPool *mp, ULONG num_segments);
 

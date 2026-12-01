@@ -14,7 +14,6 @@
 
 #include "gpos/common/CBitSet.h"
 
-#include "gpdbcost/CCostModelGPDB.h"
 #include "gpdbcost/CCostModelPG.h"
 #include "naucrates/dxl/operators/CDXLOperatorFactory.h"
 #include "naucrates/dxl/parser/CParseHandlerCostParams.h"
@@ -135,41 +134,18 @@ CParseHandlerCostModel::EndElement(const XMLCh *const,	// element_uri,
 				   str->GetBuffer());
 	}
 
-	switch (m_cost_model_type)
+	// The PG-aligned model is the only cost model.  Minidumps written before
+	// the GPDB cost models were removed carry types 0-2; replay them with the
+	// PG model as well.
+	CCostModelParamsPG *pcp = nullptr;
+	if (nullptr != m_parse_handler_cost_params)
 	{
-		// FIXME: Remove ICostModel::ECostModelType
-		// Right now, we use the same class for all cost models
-		case ICostModel::EcmtGPDBLegacy:
-		case ICostModel::EcmtGPDBExperimental:
-		case ICostModel::EcmtGPDBCalibrated:
-		{
-			CCostModelParamsGPDB *pcp;
-
-			if (nullptr == m_parse_handler_cost_params)
-			{
-				pcp = nullptr;
-			}
-			else
-			{
-				pcp = dynamic_cast<CCostModelParamsGPDB *>(
-					m_parse_handler_cost_params->GetCostModelParams());
-				GPOS_ASSERT(nullptr != pcp);
-				pcp->AddRef();
-			}
-			m_cost_model =
-				GPOS_NEW(m_mp) CCostModelGPDB(m_mp, m_num_of_segments, pcp);
-			break;
-		}
-		case ICostModel::EcmtPG:
-			/* CParseHandlerCostParams only produces CCostModelParamsGPDB,
-			 * which CCostModelPG cannot consume; pass nullptr for now. */
-			m_cost_model =
-				GPOS_NEW(m_mp) CCostModelPG(m_mp, m_num_of_segments);
-			break;
-		case ICostModel::EcmtSentinel:
-			GPOS_ASSERT(false && "Unexpected cost model type");
-			break;
+		pcp = dynamic_cast<CCostModelParamsPG *>(
+			m_parse_handler_cost_params->GetCostModelParams());
+		GPOS_ASSERT(nullptr != pcp);
+		pcp->AddRef();
 	}
+	m_cost_model = GPOS_NEW(m_mp) CCostModelPG(m_mp, m_num_of_segments, pcp);
 
 	// deactivate handler
 	m_parse_handler_mgr->DeactivateHandler();

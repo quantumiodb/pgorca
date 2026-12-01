@@ -57,7 +57,7 @@ The ORCA optimizer is the work of many people from the Greenplum, Pivotal/VMware
 | `libgpos/` | ORCA memory pool, error handling, concurrency primitives |
 | `libnaucrates/` | DXL parser/serializer, metadata abstractions |
 | `libgpopt/` | Core optimizer: search, transformation rules, cost model |
-| `libgpdbcost/` | GPDB-specific cost model implementation |
+| `libgpdbcost/` | PG-aligned cost model implementation (`CCostModelPG`) |
 | `gpopt/` | PostgreSQL ↔ DXL translation layer (relcache, planner bridge) |
 | `compat/` | Stub headers replacing MPP-only Cloudberry types |
 | `pg_orca.cpp` | Extension entry point, `planner_hook`, GUC definitions |

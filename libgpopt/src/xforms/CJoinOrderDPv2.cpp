@@ -49,7 +49,7 @@ using namespace gpopt;
 // prohibitively high penalty for broadcast when it exceeds a threshold (similar to the real cost model)
 #define BROACAST_PENALTY 1e14
 
-// from cost model used during optimization in CCostModelParamsGPDB.cpp
+// unit costs of the (since removed) GPDB cost model's CCostModelParamsGPDB
 #define BCAST_SEND_COST 4.965e-05
 #define BCAST_RECV_COST 1.35e-06
 #define SEQ_SCAN_COST 5.50e-07

@@ -1,4 +1,4 @@
--- pg_orca cost regression: compares ORCA cost_model=pg vs PG native cost
+-- pg_orca cost regression: compares ORCA vs PG native cost
 -- for a curated set of EXPLAIN queries.  Plan-shape diffs are expected
 -- and reported separately; the test asserts that *same-shape* plans
 -- align within tolerance.
@@ -6,7 +6,7 @@
 -- This file is run by test/cost_align.sh (not by the pg_regress
 -- framework), so it does not need to be diff-stable against an .out file.
 -- It seeds its own tables, runs each EXPLAIN twice (PG native and ORCA
--- with cost_model=pg), and prints a side-by-side cost comparison.
+-- with the PG-aligned cost model), and prints a side-by-side cost comparison.
 LOAD 'pg_orca';
 SET client_min_messages = warning;
 

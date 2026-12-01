@@ -2,7 +2,7 @@
 # pg_orca cost-alignment regression driver.
 #
 # For each EXPLAIN in test/sql/cost_align.sql, run it twice — once under
-# PG's planner, once under ORCA with cost_model=pg — and report the cost
+# PG's planner, once under ORCA — and report the cost
 # diff.  Plans with the same top operator are checked against a
 # tolerance (default 2%).  Plans whose top operator differs are
 # reported but don't fail.
@@ -86,7 +86,7 @@ echo "----+------------------------+------------------------+---------+---------
   # production default).  ORCA emits Custom Scan (DynamicTableScan)
   # and CostScan now sums per-partition stats for cost alignment.
   batch_pg=$(build_batch "$COMMON_GUCS SET pg_orca.enable_orca=off;")
-  batch_orca=$(build_batch "$COMMON_GUCS SET pg_orca.enable_orca=on; SET pg_orca.cost_model=pg;")
+  batch_orca=$(build_batch "$COMMON_GUCS SET pg_orca.enable_orca=on;")
   all_pg=$("$PSQL" -d "$PGDATABASE" -X -At <<<"$batch_pg" 2>/dev/null)
   all_orca=$("$PSQL" -d "$PGDATABASE" -X -At <<<"$batch_orca" 2>/dev/null)
 

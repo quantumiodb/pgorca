@@ -44,13 +44,8 @@ extern "C" {
 #include "gpos/memory/set.h"
 #include "gpos/task/CAutoTraceFlag.h"
 
-#include "gpdbcost/CCostModelGPDB.h"
 #include "gpdbcost/CCostModelPG.h"
 #include "compat/utils/gpdbgucs.h"
-
-// Mirror the enum values from pg_orca.cpp; keep in sync.
-#define PG_ORCA_COST_MODEL_GPDB 0
-#define PG_ORCA_COST_MODEL_PG	1
 #include "gpopt/base/CAutoOptCtxt.h"
 #include "gpopt/config/CConfigParamMapping.h"
 #include "gpopt/engine/CCTEConfig.h"
@@ -439,68 +434,6 @@ COptTasks::CreateOptimizerConfig(CMemoryPool *mp, ICostModel *cost_model)
 }
 
 //---------------------------------------------------------------------------
-//		@function:
-//			COptTasks::SetCostModelParams
-//
-//      @doc:
-//			Set cost model parameters
-//
-//---------------------------------------------------------------------------
-void
-COptTasks::SetCostModelParams(ICostModel *cost_model)
-{
-	GPOS_ASSERT(nullptr != cost_model);
-
-	// The tunables below address GPDB-cost-model param IDs (EcpSortTupWidthCostUnit
-	// etc.); they do not exist in CCostModelParamsPG.  Skip when running the
-	// PG-aligned model.
-	if (ICostModel::EcmtGPDBCalibrated != cost_model->Ecmt())
-	{
-		return;
-	}
-
-	{
-		/* optimizer_nestloop_factor is GPDB-only; skip NLJ factor adjustment */
-	}
-
-	if (optimizer_sort_factor > 1.0 || optimizer_sort_factor < 1.0)
-	{
-		// change sort cost factor
-		ICostModelParams::SCostParam *cost_param =
-			cost_model->GetCostModelParams()->PcpLookup(
-				CCostModelParamsGPDB::EcpSortTupWidthCostUnit);
-
-		CDouble sort_factor(optimizer_sort_factor);
-		cost_model->GetCostModelParams()->SetParam(
-			cost_param->Id(), cost_param->Get() * optimizer_sort_factor,
-			cost_param->GetLowerBoundVal() * optimizer_sort_factor,
-			cost_param->GetUpperBoundVal() * optimizer_sort_factor);
-	}
-	if (optimizer_spilling_mem_threshold > 0.0) {
-		ICostModelParams::SCostParam *cost_param =
-				cost_model->GetCostModelParams()->PcpLookup(
-					CCostModelParamsGPDB::EcpHJSpillingMemThreshold);
-
-			CDouble spill_mem_threshold(optimizer_spilling_mem_threshold);
-			cost_model->GetCostModelParams()->SetParam(
-				cost_param->Id(), spill_mem_threshold,
-				spill_mem_threshold - 0.0,
-				spill_mem_threshold + 0.0);
-	}
-
-	{
-		ICostModelParams::SCostParam *cost_param =
-			cost_model->GetCostModelParams()->PcpLookup(
-				CCostModelParamsGPDB::EcpIndexJoinAllowedRiskThreshold);
-		CDouble threshold(optimizer_index_join_allowed_risk_threshold);
-		cost_model->GetCostModelParams()->SetParam(
-			cost_param->Id(), threshold, 0.0, threshold + 0.0);
-	}
-
-}
-
-
-//---------------------------------------------------------------------------
 //      @function:
 //			COptTasks::GetCostModel
 //
@@ -511,19 +444,7 @@ COptTasks::SetCostModelParams(ICostModel *cost_model)
 ICostModel *
 COptTasks::GetCostModel(CMemoryPool *mp, ULONG num_segments)
 {
-	ICostModel *cost_model = nullptr;
-	if (PG_ORCA_COST_MODEL_PG == pg_orca_cost_model)
-	{
-		cost_model = GPOS_NEW(mp) CCostModelPG(mp, num_segments);
-	}
-	else
-	{
-		cost_model = GPOS_NEW(mp) CCostModelGPDB(mp, num_segments);
-	}
-
-	SetCostModelParams(cost_model);
-
-	return cost_model;
+	return GPOS_NEW(mp) CCostModelPG(mp, num_segments);
 }
 
 //---------------------------------------------------------------------------

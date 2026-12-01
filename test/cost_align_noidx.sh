@@ -33,7 +33,7 @@ i=0
 for q in "${queries[@]}"; do
   i=$((i+1))
   pg_out=$("$PSQL" -X -At -c "$DISABLE SET pg_orca.enable_orca=off; $q" 2>/dev/null | grep -vE "^SET|^RESET")
-  orca_out=$("$PSQL" -X -At -c "$DISABLE SET pg_orca.enable_orca=on; SET pg_orca.cost_model=pg; $q" 2>/dev/null | grep -vE "^SET|^RESET")
+  orca_out=$("$PSQL" -X -At -c "$DISABLE SET pg_orca.enable_orca=on; $q" 2>/dev/null | grep -vE "^SET|^RESET")
 
   filter_plan() {
     sed -E 's/[[:space:]]*\(cost.*//' \

@@ -52,10 +52,9 @@ class ICostModel : public CRefCount
 public:
 	enum ECostModelType
 	{
-		EcmtGPDBLegacy = 0,
-		EcmtGPDBCalibrated = 1,
-		EcmtGPDBExperimental = 2,
-		EcmtPG = 3,			 // PG-aligned cost model (single-node PG semantics)
+		// values 0-2 were the removed GPDB cost models; EcmtPG keeps its
+		// value so that serialized minidumps stay readable
+		EcmtPG = 3,	 // PG-aligned cost model (single-node PG semantics)
 		EcmtSentinel = 4
 	};
 

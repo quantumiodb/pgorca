@@ -76,10 +76,6 @@ bool  optimizer_enable_presorted_agg            = true;
 int   optimizer_mdcache_size                    = 16384;  /* KB */
 int   optimizer_segments                        = 1;
 
-double optimizer_sort_factor                    = 1.0;
-double optimizer_spilling_mem_threshold         = 0.0;
-double optimizer_index_join_allowed_risk_threshold = 3.0;
-
 char *optimizer_search_strategy_path           = NULL;
 
 /* ORCA debug/print GUCs */
@@ -143,17 +139,6 @@ static const struct config_enum_entry optimizer_join_order_options[] = {
  * TPC-H tops out at ~8 flat-join relations, comfortably below the default.
  */
 int pg_orca_join_order_dynamic_threshold = 12;
-
-/* Cost model selection (pg_orca.cost_model). */
-#define PG_ORCA_COST_MODEL_GPDB  0
-#define PG_ORCA_COST_MODEL_PG    1
-int   pg_orca_cost_model = PG_ORCA_COST_MODEL_PG;
-
-static const struct config_enum_entry pg_orca_cost_model_options[] = {
-    {"gpdb", PG_ORCA_COST_MODEL_GPDB, false},
-    {"pg",   PG_ORCA_COST_MODEL_PG,   false},
-    {NULL, 0, false}
-};
 
 /*
  * pg_orca.enable_dynamic_tablescan — when true (default), ORCA may emit
@@ -852,24 +837,6 @@ void _PG_init(void)
         NULL, &optimizer_segments, 1, 1, 65536,
         PGC_USERSET, 0, NULL, NULL, NULL);
 
-    DefineCustomRealVariable(
-        "optimizer_sort_factor",
-        "Cost scaling factor for sort operations in ORCA.",
-        NULL, &optimizer_sort_factor, 1.0, 0.0, 1e10,
-        PGC_USERSET, 0, NULL, NULL, NULL);
-
-    DefineCustomRealVariable(
-        "optimizer_spilling_mem_threshold",
-        "Memory threshold (MB) for spilling in ORCA (0 = disabled).",
-        NULL, &optimizer_spilling_mem_threshold, 0.0, 0.0, 1e10,
-        PGC_USERSET, 0, NULL, NULL, NULL);
-
-    DefineCustomRealVariable(
-        "optimizer_index_join_allowed_risk_threshold",
-        "Stats estimation risk threshold above which ORCA penalizes index NLJ cost (default 3).",
-        NULL, &optimizer_index_join_allowed_risk_threshold, 3.0, 0.0, 1e10,
-        PGC_USERSET, 0, NULL, NULL, NULL);
-
     DefineCustomEnumVariable(
         "optimizer_join_order",
         "Join order search algorithm used by ORCA "
@@ -884,13 +851,6 @@ void _PG_init(void)
         "downshifts exhaustive/exhaustive2 join-order search to greedy for "
         "that query. 0 disables the heuristic.",
         NULL, &pg_orca_join_order_dynamic_threshold, 12, 0, INT_MAX,
-        PGC_USERSET, 0, NULL, NULL, NULL);
-
-    DefineCustomEnumVariable(
-        "pg_orca.cost_model",
-        "Cost model used by ORCA (gpdb = GPDB calibration, pg = PG-aligned).",
-        NULL, &pg_orca_cost_model, PG_ORCA_COST_MODEL_PG,
-        pg_orca_cost_model_options,
         PGC_USERSET, 0, NULL, NULL, NULL);
 
     DefineCustomStringVariable(

@@ -7,7 +7,7 @@
 #   1. preprocesses the file to insert `\echo ===Q<n>===` markers before
 #      each EXPLAIN statement;
 #   2. runs the preprocessed file twice in a transaction (rolled back at
-#      the end) — once under PG-native, once under ORCA cost_model=pg;
+#      the end) — once under PG-native, once under ORCA;
 #   3. compares the cost on each EXPLAIN whose plan shape matches.
 #
 # Required env (defaults in parens):
@@ -76,7 +76,7 @@ run_mode() {
   if [ "$mode" = "pg" ]; then
     setup="SET pg_orca.enable_orca=off;"
   else
-    setup="SET pg_orca.enable_orca=on; SET pg_orca.cost_model=pg;"
+    setup="SET pg_orca.enable_orca=on;"
   fi
   # Prepend a tiny header file with the BEGIN + GUC setup; psql -f doesn't
   # accept multi-statement -c with backslash meta-commands.  The header runs
