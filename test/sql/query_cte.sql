@@ -2288,6 +2288,42 @@ with v1 as (select * from x), v2 as (select * from y) select * from v1;
 
 
 -- ========================================
+-- Duplicate CTE outputs (apache/cloudberry#2519)
+-- ========================================
+
+-- A CTE that outputs the same column twice gets a relabel Project in the
+-- producer; the alias needs the source column even when no consumer selects
+-- it by name.
+CREATE TEMP TABLE cte_alias_client (id bigint, clienttype varchar(15));
+INSERT INTO cte_alias_client VALUES (1, 'Retail'), (2, 'Corporate');
+CREATE TEMP TABLE cte_alias_account (accountid bigint, clientid bigint, rid bigint);
+INSERT INTO cte_alias_account VALUES (1, 2, 1), (2, null, 2);
+
+with clients as (
+    select id, clienttype, clienttype as clienttype_alias
+    from cte_alias_client
+)
+select r.rid, b.clienttype_alias
+from cte_alias_account r
+join clients a on a.id = r.accountid
+left join clients b on b.id = r.clientid
+order by r.rid;
+
+-- Same, with the alias chained through a nested CTE.
+with src as (
+    select id, clienttype, clienttype as src_alias from cte_alias_client
+), clients as (
+    select id, src_alias, src_alias as clienttype_alias from src
+)
+select r.rid, b.clienttype_alias
+from cte_alias_account r
+join clients a on a.id = r.accountid
+left join clients b on b.id = r.clientid
+left join src s on s.id = r.rid
+order by r.rid;
+
+
+-- ========================================
 -- Cleanup: drop all tables created in this test file
 -- ========================================
 
