@@ -250,6 +250,17 @@ ps_begin(CustomScanState *node, EState *estate, int eflags)
 	/* Initialize child plan (stored in lefttree, not custom_plans) */
 	outerPlanState(node) = ExecInitNode(outerPlan(cscan), estate, eflags);
 
+	/*
+	 * ps_exec returns the child's slot as-is, so advertise the child's slot
+	 * type instead of the fixed TTSOpsVirtual one ExecInitCustomScan set up.
+	 * Otherwise the parent compiles its expressions without a FETCHSOME step
+	 * and reads attributes that were never deformed, e.g. a NestLoop over
+	 * PartitionSelector -> Materialize, whose slot holds a MinimalTuple.
+	 */
+	node->ss.ps.resultops =
+		ExecGetResultSlotOps(outerPlanState(node), &node->ss.ps.resultopsfixed);
+	node->ss.ps.resultopsset = true;
+
 	/* Initialize probe key expression */
 	Expr *probe_expr = (Expr *) linitial(cscan->custom_exprs);
 	state->probe_key_state = ExecInitExpr(probe_expr, (PlanState *) node);
