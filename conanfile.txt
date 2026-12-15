@@ -1,0 +1,10 @@
+[requires]
+xerces-c/3.3.0
+icu/74.2
+
+[generators]
+PkgConfigDeps
+
+[options]
+xerces-c/*:shared=False
+icu/*:shared=False
