@@ -21,6 +21,7 @@
 #include "gpopt/base/CDefaultComparator.h"
 #include "gpopt/base/COptCtxt.h"
 #include "gpopt/base/CUtils.h"
+#include "gpopt/operators/CExpressionUtils.h"
 #include "gpopt/operators/CPredicateUtils.h"
 #include "gpopt/operators/CScalarArray.h"
 #include "gpopt/operators/CScalarBooleanTest.h"
@@ -880,6 +881,31 @@ CConstraintInterval::PciIntervalFromScalarBoolOp(
 
 		case CScalarBoolOp::EboolopNot:
 		{
+			// The AND case skips a child that gives no interval, so it may
+			// return a superset.  Complementing that superset gives a subset,
+			// i.e. it rules out values the predicate accepts.  Push the NOT
+			// through AND / OR first (De Morgan), so that it is only
+			// complemented over leaves.
+			CExpression *pexprChild = (*pexpr)[0];
+
+			// NOT (NOT p) is p; see CConstraint::PcnstrFromScalarBoolOp
+			if (CPredicateUtils::FNot(pexprChild))
+			{
+				return PciIntervalFromScalarExpr(mp, (*pexprChild)[0], colref,
+												 infer_nulls_as, access_method);
+			}
+
+			if (CPredicateUtils::FAnd(pexprChild) ||
+				CPredicateUtils::FOr(pexprChild))
+			{
+				CExpression *pexprPushed =
+					CExpressionUtils::PexprPushNotOneLevel(mp, pexprChild);
+				CConstraintInterval *pci = PciIntervalFromScalarExpr(
+					mp, pexprPushed, colref, infer_nulls_as, access_method);
+				pexprPushed->Release();
+				return pci;
+			}
+
 			CConstraintInterval *pciChild = PciIntervalFromScalarExpr(
 				mp, (*pexpr)[0], colref, !infer_nulls_as);
 			if (nullptr == pciChild)
