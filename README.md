@@ -71,8 +71,8 @@ The ORCA optimizer is the work of many people from the Greenplum, Pivotal/VMware
 
 The same source tree builds against both majors — version differences are handled
 with `#if PG_VERSION_NUM >= 190000` guards, there is no separate branch. CI builds
-PG18 on Ubuntu (gcc/clang, Debug/Release), Ubuntu arm64, CentOS Stream 9, Rocky 9
-and macOS, and builds + runs the ORCA regression tests against PG 19.0 (stable PGDG
+PG18 on Ubuntu (gcc/clang, Debug/Release), Ubuntu arm64 (gcc/clang), CentOS Stream 9
+and Rocky 9, and builds + runs the ORCA regression tests against PG 19.0 (stable PGDG
 packages) on Rocky 9.
 See [PostgreSQL 19](#postgresql-19) for what is PG19-specific.
 
