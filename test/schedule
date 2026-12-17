@@ -26,6 +26,7 @@ test: covering_index
 test: join_using
 test: join_no_hash_opfamily
 test: not_in_null_array
+test: array_cmp_intervals
 test: not_in_antijoin
 test: rls_security_quals
 test: grouping_qual_pushdown
