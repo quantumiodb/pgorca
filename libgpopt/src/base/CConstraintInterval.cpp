@@ -245,12 +245,17 @@ CConstraintInterval::PciIntervalFromScalarExpr(
 
 //---------------------------------------------------------------------------
 //	@function:
-//		CConstraint::PcnstrFromScalarArrayCmp
+//		CConstraintInterval::PcnstrIntervalFromScalarArrayCmp
 //
 //	@doc:
-//		Create constraint from scalar array comparison expression. Returns
-//		NULL if a constraint interval cannot be created. Has side effect of
-//		removing duplicates
+//		Create an interval from "col IN (const array)" or "col NOT IN (const
+//		array)". Returns NULL if no interval is derived. Has the side effect
+//		of removing duplicates.
+//
+//		NULL constants follow SQL semantics. For IN, a non-member yields NULL;
+//		for NOT IN, a non-member also yields NULL (x <> NULL). A NULL result
+//		passes only when infer_nulls_as is true (CHECK constraints, or under a
+//		NOT).
 //
 //---------------------------------------------------------------------------
 CConstraintInterval *
@@ -285,6 +290,11 @@ CConstraintInterval::PcnstrIntervalFromScalarArrayCmp(CMemoryPool *mp,
 	CScalarArrayCmp *popScArrayCmp = CScalarArrayCmp::PopConvert(pexpr->Pop());
 	IMDType::ECmpType cmp_type = CUtils::ParseCmpType(popScArrayCmp->MdIdOp());
 
+	if (IMDType::EcmptEq != cmp_type && IMDType::EcmptNEq != cmp_type)
+	{
+		// does not handle IS DISTINCT FROM or other comparisons
+		return nullptr;
+	}
 
 	CExpression *pexprArray = CUtils::PexprScalarArrayChild(pexpr);
 	const ULONG ulArrayExprArity = CUtils::UlScalarArrayArity(pexprArray);
@@ -296,22 +306,22 @@ CConstraintInterval::PcnstrIntervalFromScalarArrayCmp(CMemoryPool *mp,
 	const IComparator *pcomp = COptCtxt::PoctxtFromTLS()->Pcomp();
 	gpos::CAutoRef<CDatumSortedSet> apdatumsortedset(
 		GPOS_NEW(mp) CDatumSortedSet(mp, pexprArray, pcomp));
+	// CDatumSortedSet drops NULL constants and remembers that it saw them
+	const BOOL fArrayHasNull = apdatumsortedset->FIncludesNull();
 
-	// CDatumSortedSet drops NULLs, so an all-NULL array leaves it empty.
-	// The loops below assume at least one datum.
-	if (0 == apdatumsortedset->Size())
+	CConstraintInterval *pci = nullptr;
+	if (IMDType::EcmptEq == cmp_type)
 	{
-		return nullptr;
-	}
-
-	// construct ranges representing IN or NOT IN
-	CRangeArray *prgrng = GPOS_NEW(mp) CRangeArray(mp);
-
-	switch (cmp_type)
-	{
-		case IMDType::EcmptEq:
+		if (infer_nulls_as && fArrayHasNull)
+		{
+			// IN with a NULL constant is TRUE for members and NULL for every
+			// other value; NULL passes here, so every value (and NULL) passes
+			pci = PciUnbounded(mp, colref, true /*fIncludesNull*/);
+		}
+		else
 		{
 			// IN case, create ranges [X, X] [Y, Y] [Z, Z]
+			CRangeArray *prgrng = GPOS_NEW(mp) CRangeArray(mp);
 			for (ULONG ul = 0; ul < apdatumsortedset->Size(); ul++)
 			{
 				(*apdatumsortedset)[ul]->AddRef();
@@ -319,54 +329,78 @@ CConstraintInterval::PcnstrIntervalFromScalarArrayCmp(CMemoryPool *mp,
 					CRange(pcomp, IMDType::EcmptEq, (*apdatumsortedset)[ul]);
 				prgrng->Append(prng);
 			}
-			break;
-		}
-		case IMDType::EcmptNEq:
-		{
-			// NOT IN case, create ranges: (-inf, X) (X, Y) (Y, Z) (Z, inf)
-			IDatum *pprevdatum = nullptr;
-			IDatum *datum = nullptr;
-
-			for (ULONG ul = 0; ul < apdatumsortedset->Size(); ul++)
-			{
-				if (0 != ul)
-				{
-					pprevdatum->AddRef();
-				}
-
-				datum = (*apdatumsortedset)[ul];
-				datum->AddRef();
-
-				IMDId *mdid = datum->MDId();
-				mdid->AddRef();
-
-				CRange *prng = GPOS_NEW(mp)
-					CRange(mdid, pcomp, pprevdatum, CRange::EriExcluded, datum,
-						   CRange::EriExcluded);
-				prgrng->Append(prng);
-
-				pprevdatum = datum;
-			}
-
-			// add the last datum, making range (last, inf)
-			IMDId *mdid = pprevdatum->MDId();
-			pprevdatum->AddRef();
-			mdid->AddRef();
-			CRange *prng = GPOS_NEW(mp)
-				CRange(mdid, pcomp, pprevdatum, CRange::EriExcluded, nullptr,
-					   CRange::EriExcluded);
-			prgrng->Append(prng);
-			break;
-		}
-		default:
-		{
-			// does not handle IS DISTINCT FROM
-			prgrng->Release();
-			return nullptr;
+			pci = GPOS_NEW(mp)
+				CConstraintInterval(mp, colref, prgrng, infer_nulls_as);
 		}
 	}
+	else if (0 == apdatumsortedset->Size())
+	{
+		// NOT IN an array of only NULLs: x <> NULL is NULL for every x, so the
+		// predicate is never TRUE. Passes everything only if NULL passes.
+		// (There is no datum to build "last datum, infinity" from.)
+		if (infer_nulls_as)
+		{
+			pci = PciUnbounded(mp, colref, true /*fIncludesNull*/);
+		}
+		else
+		{
+			pci = GPOS_NEW(mp) CConstraintInterval(
+				mp, colref, GPOS_NEW(mp) CRangeArray(mp), false /*fIncludesNull*/);
+		}
+	}
+	else if (fArrayHasNull && !infer_nulls_as)
+	{
+		// NOT IN with a NULL constant: x <> NULL is NULL for every x, so the
+		// predicate is never TRUE. Return the exact answer (a contradiction)
+		// rather than a superset: under a NOT the result is complemented, and
+		// the complement of a superset would be unsound.
+		pci = GPOS_NEW(mp) CConstraintInterval(
+			mp, colref, GPOS_NEW(mp) CRangeArray(mp), false /*fIncludesNull*/);
+	}
+	else
+	{
+		// NOT IN case, create ranges: (-inf, X) (X, Y) (Y, Z) (Z, inf)
+		// NULL constants, if any, are dropped; with infer_nulls_as a NULL
+		// result passes, so the ranges plus NULL are exact.
+		CRangeArray *prgrng = GPOS_NEW(mp) CRangeArray(mp);
+		IDatum *pprevdatum = nullptr;
+		IDatum *datum = nullptr;
 
-	return GPOS_NEW(mp) CConstraintInterval(mp, colref, prgrng, infer_nulls_as);
+		for (ULONG ul = 0; ul < apdatumsortedset->Size(); ul++)
+		{
+			if (0 != ul)
+			{
+				pprevdatum->AddRef();
+			}
+
+			datum = (*apdatumsortedset)[ul];
+			datum->AddRef();
+
+			IMDId *mdid = datum->MDId();
+			mdid->AddRef();
+
+			CRange *prng = GPOS_NEW(mp)
+				CRange(mdid, pcomp, pprevdatum, CRange::EriExcluded, datum,
+					   CRange::EriExcluded);
+			prgrng->Append(prng);
+
+			pprevdatum = datum;
+		}
+
+		// add the last datum, making range (last, inf)
+		IMDId *mdid = pprevdatum->MDId();
+		pprevdatum->AddRef();
+		mdid->AddRef();
+		CRange *prng = GPOS_NEW(mp)
+			CRange(mdid, pcomp, pprevdatum, CRange::EriExcluded, nullptr,
+				   CRange::EriExcluded);
+		prgrng->Append(prng);
+
+		pci = GPOS_NEW(mp)
+			CConstraintInterval(mp, colref, prgrng, infer_nulls_as);
+	}
+
+	return pci;
 }
 
 //---------------------------------------------------------------------------

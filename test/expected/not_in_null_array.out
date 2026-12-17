@@ -13,10 +13,10 @@ SET client_min_messages = warning;
 create table orca_null_array (a int, b int);
 insert into orca_null_array values (1, 1), (2, 2), (3, NULL);
 explain (costs off) select * from orca_null_array where b not in (NULL, NULL);
-                   QUERY PLAN                    
--------------------------------------------------
- Seq Scan on orca_null_array
-   Filter: (b <> ALL ('{NULL,NULL}'::integer[]))
+        QUERY PLAN        
+--------------------------
+ Result
+   One-Time Filter: false
  Optimizer: pg_orca
 (3 rows)
 
