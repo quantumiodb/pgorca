@@ -25,6 +25,7 @@ extern "C" {
 #include "miscadmin.h"
 #include "optimizer/optimizer.h"
 #include "optimizer/planmain.h"
+#include "parser/parse_relation.h"
 #include "compat/utils/misc.h"
 #include "compat/executor/dyn_scan.h"
 #include "compat/utils/remove_redundant_results.h"
@@ -587,6 +588,106 @@ pg_orca_count_query_relations(Query *query)
 }
 
 /* ----------------------------------------------------------------
+ * add_query_perminfos
+ *
+ * Give the plan the RTEPermissionInfos of every level of the Query tree,
+ * like standard_planner does in add_rte_to_flat_rtable().
+ *
+ * ORCA only makes entries for the relations it scans, and without column
+ * sets.  It checks the complete permissions while translating the query,
+ * but a cached plan is executed again without that, possibly by another
+ * role or after the role lost a membership.  ExecCheckPermissions() then
+ * sees only the permInfos of the plan: views and relations that were
+ * optimized away went unchecked, and with an empty column set a privilege
+ * on any one column was enough.
+ *
+ * A relation that ORCA scans has an entry already, so complete that one.
+ * Only the others get a new range table entry: ExecCheckPermissions()
+ * asserts that each permInfo is referenced by exactly one, and EXPLAIN
+ * prefixes the column names once the range table has more than one entry.
+ * ---------------------------------------------------------------- */
+typedef struct add_perminfos_context
+{
+    PlannedStmt *stmt;
+    int          num_orca;  /* permInfos made by ORCA, at the head of the list */
+    Bitmapset   *completed; /* list positions of those already completed */
+} add_perminfos_context;
+
+static void
+add_rte_perminfo(add_perminfos_context *ctx, RangeTblEntry *rte,
+                 RTEPermissionInfo *perminfo)
+{
+    PlannedStmt *stmt = ctx->stmt;
+
+    for (int i = 0; i < ctx->num_orca; i++)
+    {
+        RTEPermissionInfo *orca_perminfo =
+            list_nth_node(RTEPermissionInfo, stmt->permInfos, i);
+
+        if (orca_perminfo->relid == perminfo->relid &&
+            orca_perminfo->checkAsUser == perminfo->checkAsUser &&
+            !bms_is_member(i, ctx->completed))
+        {
+            memcpy(orca_perminfo, perminfo, sizeof(RTEPermissionInfo));
+            ctx->completed = bms_add_member(ctx->completed, i);
+            return;
+        }
+    }
+
+    /* flat copy, without the sub-structure the executor doesn't need */
+    RangeTblEntry *newrte = makeNode(RangeTblEntry);
+    memcpy(newrte, rte, sizeof(RangeTblEntry));
+    newrte->tablesample = NULL;
+    newrte->subquery = NULL;
+    newrte->securityQuals = NIL;
+    newrte->perminfoindex = 0;  /* expected by addRTEPermissionInfo() */
+
+    stmt->rtable = lappend(stmt->rtable, newrte);
+    stmt->unprunableRelids = bms_add_member(stmt->unprunableRelids,
+                                            list_length(stmt->rtable));
+    memcpy(addRTEPermissionInfo(&stmt->permInfos, newrte), perminfo,
+           sizeof(RTEPermissionInfo));
+}
+
+extern "C" {
+static bool
+add_query_perminfos_walker(Node *node, void *context)
+{
+    if (node == NULL)
+        return false;
+    if (IsA(node, Query))
+    {
+        Query    *query = (Query *) node;
+        ListCell *lc;
+
+        foreach(lc, query->rtable)
+        {
+            RangeTblEntry *rte = lfirst_node(RangeTblEntry, lc);
+
+            if (rte->perminfoindex != 0)
+                add_rte_perminfo((add_perminfos_context *) context, rte,
+                                 getRTEPermissionInfo(query->rteperminfos,
+                                                      rte));
+        }
+        return query_tree_walker(query, add_query_perminfos_walker,
+                                 context, 0);
+    }
+    return expression_tree_walker(node, add_query_perminfos_walker, context);
+}
+} /* extern "C" */
+
+static void
+add_query_perminfos(PlannedStmt *stmt, Query *query)
+{
+    add_perminfos_context ctx;
+
+    ctx.stmt = stmt;
+    ctx.num_orca = list_length(stmt->permInfos);
+    ctx.completed = NULL;
+    (void) add_query_perminfos_walker((Node *) query, &ctx);
+}
+
+/* ----------------------------------------------------------------
  * pg_orca_planner
  * ---------------------------------------------------------------- */
 static PlannedStmt *
@@ -719,6 +820,13 @@ pg_orca_planner(Query *parse, const char *query_string,
                                                  eq_invalItems);
                 result->dependsOnRole = result->dependsOnRole || eq_dependsOnRole;
             }
+
+            /*
+             * Use the query ORCA planned, not the original one: like
+             * standard_planner, don't check the relations of a sublink that
+             * constant folding removed.
+             */
+            add_query_perminfos(result, pqueryCopy);
 
             /*
              * Like standard_planner, add a Material node on top if this is a

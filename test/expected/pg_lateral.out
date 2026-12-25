@@ -1046,10 +1046,10 @@ select * from int8_tbl i8 left join lateral
                                                   QUERY PLAN                                                   
 ---------------------------------------------------------------------------------------------------------------
  Nested Loop Left Join
-   Output: q1, q2, (NULL::integer), (NULL::bigint)
+   Output: i8.q1, i8.q2, (NULL::integer), (NULL::bigint)
    Join Filter: true
    ->  Seq Scan on public.int8_tbl i8
-         Output: q1, q2
+         Output: i8.q1, i8.q2
    ->  Result
          Output: NULL::integer, NULL::tid, NULL::xid, NULL::cid, NULL::xid, NULL::cid, NULL::oid, NULL::bigint
          One-Time Filter: false

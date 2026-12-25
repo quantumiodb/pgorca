@@ -29,6 +29,7 @@ test: not_in_null_array
 test: array_cmp_intervals
 test: not_in_antijoin
 test: rls_security_quals
+test: cached_plan_privileges
 test: grouping_qual_pushdown
 test: hashagg_rescan_params
 test: lateral_outer_ref_pushdown
